@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ComplianceDashboard } from "@/components/compliance-dashboard";
 
 export default function Projects() {
   const { projects, addProject, deleteProject, getProjectAudits } = useIssueStore();
@@ -30,6 +31,9 @@ export default function Projects() {
   return (
     <Layout>
       <div className="space-y-8">
+        {/* Widgets Section */}
+        <ComplianceDashboard />
+
         <div className="flex items-center justify-between border-b border-border pb-6">
           <div>
             <h1 className="text-4xl font-black uppercase tracking-tighter">Projects</h1>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 export type Status = 'Solved' | 'Business Risk Accepted' | 'Not Resolved' | 'In Progress' | 'Reopened';
+export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Info';
 
 export interface StatusHistory {
   oldStatus: Status | null;
@@ -33,6 +34,7 @@ export interface Issue {
   auditId: string; // Link to Audit
   displayId: string;
   category: string;
+  severity: Severity;
   description: string;
   status: Status;
   comments: string;
@@ -66,6 +68,7 @@ interface IssueStore {
   getIssue: (id: string) => Issue | undefined;
   getProjectAudits: (projectId: string) => Audit[];
   getAuditIssues: (auditId: string) => Issue[];
+  getAllIssues: () => Issue[]; // Helper for dashboard
 }
 
 export const useIssueStore = create<IssueStore>()(
@@ -159,6 +162,7 @@ export const useIssueStore = create<IssueStore>()(
       getIssue: (id) => get().issues.find((i) => i.id === id),
       getProjectAudits: (projectId) => get().audits.filter((a) => a.projectId === projectId),
       getAuditIssues: (auditId) => get().issues.filter((i) => i.auditId === auditId),
+      getAllIssues: () => get().issues,
     }),
     {
       name: 'pentest-storage-v2', 

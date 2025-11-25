@@ -1,5 +1,5 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status } from "@/lib/store";
+import { useIssueStore, Status, Severity } from "@/lib/store";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 const formSchema = z.object({
   displayId: z.string().min(1, "ID is required"),
   category: z.string().min(1, "Category is required"),
+  severity: z.enum(['Critical', 'High', 'Medium', 'Low', 'Info'] as [string, ...string[]]),
   description: z.string().min(10, "Description needs to be at least 10 characters"),
   status: z.enum(['Solved', 'Business Risk Accepted', 'Not Resolved', 'In Progress', 'Reopened'] as [string, ...string[]]),
   comments: z.string().optional(),
@@ -38,6 +39,7 @@ export default function NewIssue() {
     defaultValues: {
       displayId: "",
       category: "",
+      severity: "Medium",
       description: "",
       status: "Not Resolved",
       comments: "",
@@ -52,6 +54,7 @@ export default function NewIssue() {
       auditId: audit.id,
       displayId: values.displayId,
       category: values.category,
+      severity: values.severity as Severity,
       description: values.description,
       status: values.status as Status,
       comments: values.comments || "",
@@ -63,9 +66,6 @@ export default function NewIssue() {
       description: "Issue saved to audit log.",
     });
 
-    // Removed auto-generation here as requested, user now generates manually via checkbox selection
-    // generateReport(currentIssues); 
-    
     setTimeout(() => {
        setLocation(`/audit/${audit.id}`);
     }, 500);
@@ -87,7 +87,7 @@ export default function NewIssue() {
         <div className="bg-white border border-black p-8 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <FormField
                   control={form.control}
                   name="displayId"
@@ -96,6 +96,31 @@ export default function NewIssue() {
                       <FormLabel className="uppercase font-bold text-xs">Issue ID</FormLabel>
                       <FormControl>
                         <Input placeholder="e.g. VULN-001" className="font-mono rounded-none border-black" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="severity"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="uppercase font-bold text-xs">Severity</FormLabel>
+                      <FormControl>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <SelectTrigger className="rounded-none border-black">
+                            <SelectValue placeholder="SELECT SEVERITY" />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-none border-black">
+                            <SelectItem value="Critical">Critical</SelectItem>
+                            <SelectItem value="High">High</SelectItem>
+                            <SelectItem value="Medium">Medium</SelectItem>
+                            <SelectItem value="Low">Low</SelectItem>
+                            <SelectItem value="Info">Info</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </FormControl>
                       <FormMessage />
                     </FormItem>

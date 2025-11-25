@@ -1,5 +1,5 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status } from "@/lib/store";
+import { useIssueStore, Status, Severity } from "@/lib/store";
 import { useRoute, useLocation } from "wouter";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -17,9 +17,11 @@ import { ScreenshotUpload } from "@/components/screenshot-upload";
 import { generateReport } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
+import { cn } from "@/lib/utils";
 
 const updateSchema = z.object({
   status: z.enum(['Solved', 'Business Risk Accepted', 'Not Resolved', 'In Progress', 'Reopened'] as [string, ...string[]]),
+  severity: z.enum(['Critical', 'High', 'Medium', 'Low', 'Info'] as [string, ...string[]]),
   comments: z.string().optional(),
   proofs: z.array(z.string()).optional(),
 });
@@ -38,6 +40,7 @@ export default function IssueDetail() {
     resolver: zodResolver(updateSchema),
     defaultValues: {
       status: issue?.status,
+      severity: issue?.severity || 'Medium', // Fallback for old data
       comments: issue?.comments,
       proofs: issue?.proofs,
     },
@@ -48,6 +51,7 @@ export default function IssueDetail() {
     if (issue) {
       form.reset({
         status: issue.status,
+        severity: issue.severity || 'Medium',
         comments: issue.comments,
         proofs: issue.proofs,
       });
@@ -68,6 +72,7 @@ export default function IssueDetail() {
   const onSave = (values: z.infer<typeof updateSchema>) => {
     updateIssue(issue.id, {
       status: values.status as Status,
+      severity: values.severity as Severity,
       comments: values.comments,
       proofs: values.proofs,
     });
@@ -87,6 +92,16 @@ export default function IssueDetail() {
     }
   };
 
+  const getSeverityColor = (sev: Severity) => {
+    switch(sev) {
+      case 'Critical': return 'text-red-600 border-red-600 bg-red-50';
+      case 'High': return 'text-orange-600 border-orange-600 bg-orange-50';
+      case 'Medium': return 'text-yellow-600 border-yellow-600 bg-yellow-50';
+      case 'Low': return 'text-blue-600 border-blue-600 bg-blue-50';
+      default: return 'text-gray-600 border-gray-600 bg-gray-50';
+    }
+  };
+
   return (
     <Layout>
       <div className="max-w-5xl mx-auto space-y-8">
@@ -100,6 +115,9 @@ export default function IssueDetail() {
               <div className="flex items-center gap-3 mb-1">
                 <h2 className="text-3xl font-mono font-bold tracking-tight text-primary">{issue.displayId}</h2>
                 <StatusBadge status={issue.status} />
+                <span className={cn("text-[10px] font-bold uppercase px-2 py-0.5 border", getSeverityColor(issue.severity || 'Medium'))}>
+                  {issue.severity || 'Medium'}
+                </span>
               </div>
               <p className="text-lg text-foreground/80">{issue.category}</p>
             </div>
@@ -135,30 +153,57 @@ export default function IssueDetail() {
                 {isEditing ? (
                   <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSave)} className="space-y-6 border-t border-border pt-6">
-                      <FormField
-                        control={form.control}
-                        name="status"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="uppercase font-bold text-xs">Update Status</FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                              <FormControl>
-                                <SelectTrigger className="rounded-none border-black">
-                                  <SelectValue placeholder="Select status" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent className="rounded-none border-black">
-                                <SelectItem value="Not Resolved">Not Resolved</SelectItem>
-                                <SelectItem value="In Progress">In Progress</SelectItem>
-                                <SelectItem value="Solved">Solved</SelectItem>
-                                <SelectItem value="Business Risk Accepted">Business Risk Accepted</SelectItem>
-                                <SelectItem value="Reopened">Reopened</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
+                      <div className="grid grid-cols-2 gap-4">
+                         <FormField
+                          control={form.control}
+                          name="status"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="uppercase font-bold text-xs">Update Status</FormLabel>
+                              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl>
+                                  <SelectTrigger className="rounded-none border-black">
+                                    <SelectValue placeholder="Select status" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent className="rounded-none border-black">
+                                  <SelectItem value="Not Resolved">Not Resolved</SelectItem>
+                                  <SelectItem value="In Progress">In Progress</SelectItem>
+                                  <SelectItem value="Solved">Solved</SelectItem>
+                                  <SelectItem value="Business Risk Accepted">Business Risk Accepted</SelectItem>
+                                  <SelectItem value="Reopened">Reopened</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        
+                         <FormField
+                          control={form.control}
+                          name="severity"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="uppercase font-bold text-xs">Update Severity</FormLabel>
+                              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl>
+                                  <SelectTrigger className="rounded-none border-black">
+                                    <SelectValue placeholder="Select Severity" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent className="rounded-none border-black">
+                                  <SelectItem value="Critical">Critical</SelectItem>
+                                  <SelectItem value="High">High</SelectItem>
+                                  <SelectItem value="Medium">Medium</SelectItem>
+                                  <SelectItem value="Low">Low</SelectItem>
+                                  <SelectItem value="Info">Info</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
 
                       <FormField
                         control={form.control}
