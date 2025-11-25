@@ -1,22 +1,37 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status } from "@/lib/store";
+import { useIssueStore, Status, Issue } from "@/lib/store";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Link, useRoute } from "wouter";
-import { useState, useMemo } from "react";
-import { Search, Filter, Download, Plus, ChevronRight, ArrowLeft, FileText } from "lucide-react";
+import { useState, useMemo, useRef } from "react";
+import { Search, Filter, Download, Plus, ChevronRight, ArrowLeft, FileText, Upload, X } from "lucide-react";
 import { format } from "date-fns";
 import { generateReport } from "@/lib/pdf-generator";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AuditDashboard() {
   const [, params] = useRoute("/audit/:id");
-  const { getAudit, getProject, getAuditIssues } = useIssueStore();
+  const { getAudit, getProject, getAuditIssues, updateIssue } = useIssueStore();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [selectedIssues, setSelectedIssues] = useState<string[]>([]);
+  
+  // Status Update Modal State
+  const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
+  const [pendingStatusUpdate, setPendingStatusUpdate] = useState<{issueId: string, newStatus: Status} | null>(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [remediationProof, setRemediationProof] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  const { toast } = useToast();
 
   const auditId = params?.id;
   const audit = auditId ? getAudit(auditId) : undefined;
@@ -52,6 +67,83 @@ export default function AuditDashboard() {
 
   if (!audit) return <Layout><div>Audit not found</div></Layout>;
 
+  const toggleSelection = (issueId: string) => {
+    setSelectedIssues(prev => 
+      prev.includes(issueId) 
+        ? prev.filter(id => id !== issueId) 
+        : [...prev, issueId]
+    );
+  };
+
+  const toggleAll = () => {
+    if (selectedIssues.length === filteredIssues.length) {
+      setSelectedIssues([]);
+    } else {
+      setSelectedIssues(filteredIssues.map(i => i.id));
+    }
+  };
+
+  const handleGenerateSelectedReport = () => {
+    const selectedIssuesData = issues.filter(i => selectedIssues.includes(i.id));
+    if (selectedIssuesData.length === 0) {
+      toast({
+        title: "No Selection",
+        description: "Please select at least one finding to generate a report.",
+        variant: "destructive"
+      });
+      return;
+    }
+    generateReport(selectedIssuesData);
+    toast({
+      title: "Report Generated",
+      description: `PDF report generated for ${selectedIssuesData.length} selected findings.`,
+    });
+  };
+
+  const initiateStatusChange = (issueId: string, newStatus: Status) => {
+    const issue = issues.find(i => i.id === issueId);
+    if (!issue) return;
+    
+    if (issue.status === newStatus) return;
+
+    setPendingStatusUpdate({ issueId, newStatus });
+    setIsStatusModalOpen(true);
+    setStatusNote("");
+    setRemediationProof(null);
+  };
+
+  const handleStatusConfirm = () => {
+    if (!pendingStatusUpdate) return;
+
+    updateIssue(
+      pendingStatusUpdate.issueId, 
+      { status: pendingStatusUpdate.newStatus },
+      { 
+        note: statusNote, 
+        remediationProof: remediationProof || undefined 
+      }
+    );
+
+    toast({
+      title: "Status Updated",
+      description: `Issue status changed to ${pendingStatusUpdate.newStatus}.`,
+    });
+
+    setIsStatusModalOpen(false);
+    setPendingStatusUpdate(null);
+  };
+
+  const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setRemediationProof(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   return (
     <Layout>
       <div className="space-y-8">
@@ -68,9 +160,14 @@ export default function AuditDashboard() {
               <p className="text-muted-foreground mt-1 font-mono">Audit Identifier: {audit.id.split('-')[0]}</p>
             </div>
             <div className="flex items-center gap-3">
-              <Button variant="outline" onClick={() => generateReport(issues)} className="rounded-none border-black">
+              <Button 
+                variant="outline" 
+                onClick={handleGenerateSelectedReport} 
+                className="rounded-none border-black"
+                disabled={selectedIssues.length === 0}
+              >
                 <Download className="w-4 h-4 mr-2" />
-                Export PDF
+                Generate Report ({selectedIssues.length})
               </Button>
               <Link href={`/audit/${auditId}/new`}>
                 <Button className="bg-black text-white hover:bg-black/80 rounded-none">
@@ -86,7 +183,7 @@ export default function AuditDashboard() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-0 border border-border">
           {[
             { label: "Total Issues", value: stats.total, color: "text-foreground" },
-            { label: "Unresolved", value: stats.unresolved, color: "text-foreground" }, // B&W request: keeping text standard but maybe bold
+            { label: "Unresolved", value: stats.unresolved, color: "text-foreground" }, 
             { label: "Risk Accepted", value: stats.riskAccepted, color: "text-foreground" },
             { label: "Solved", value: stats.solved, color: "text-foreground" },
           ].map((stat, i) => (
@@ -143,6 +240,13 @@ export default function AuditDashboard() {
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-black uppercase bg-muted font-mono border-b border-border">
                 <tr>
+                  <th className="px-4 py-3 w-[40px]">
+                    <Checkbox 
+                      checked={filteredIssues.length > 0 && selectedIssues.length === filteredIssues.length}
+                      onCheckedChange={toggleAll}
+                      className="rounded-none border-black data-[state=checked]:bg-black data-[state=checked]:text-white"
+                    />
+                  </th>
                   <th className="px-6 py-3 font-bold">ID</th>
                   <th className="px-6 py-3 font-bold">Category</th>
                   <th className="px-6 py-3 font-bold w-1/3">Description</th>
@@ -154,18 +258,39 @@ export default function AuditDashboard() {
               <tbody className="divide-y divide-border">
                 {filteredIssues.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-muted-foreground font-mono">
+                    <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground font-mono">
                       NO ISSUES RECORDED.
                     </td>
                   </tr>
                 ) : (
                   filteredIssues.map((issue) => (
                     <tr key={issue.id} className="hover:bg-black/5 transition-colors group">
+                      <td className="px-4 py-4">
+                        <Checkbox 
+                          checked={selectedIssues.includes(issue.id)}
+                          onCheckedChange={() => toggleSelection(issue.id)}
+                          className="rounded-none border-black data-[state=checked]:bg-black data-[state=checked]:text-white"
+                        />
+                      </td>
                       <td className="px-6 py-4 font-mono font-bold">{issue.displayId}</td>
                       <td className="px-6 py-4 font-medium uppercase text-xs">{issue.category}</td>
                       <td className="px-6 py-4 text-muted-foreground truncate max-w-xs font-mono text-xs">{issue.description}</td>
                       <td className="px-6 py-4">
-                        <StatusBadge status={issue.status} />
+                         <Select 
+                           value={issue.status} 
+                           onValueChange={(v) => initiateStatusChange(issue.id, v as Status)}
+                         >
+                           <SelectTrigger className="h-8 w-[160px] text-xs font-bold uppercase border-black/20 bg-transparent rounded-none focus:ring-0 focus:ring-offset-0">
+                             <SelectValue />
+                           </SelectTrigger>
+                           <SelectContent className="rounded-none border-black">
+                             <SelectItem value="Not Resolved">Not Resolved</SelectItem>
+                             <SelectItem value="In Progress">In Progress</SelectItem>
+                             <SelectItem value="Solved">Solved</SelectItem>
+                             <SelectItem value="Business Risk Accepted">Risk Accepted</SelectItem>
+                             <SelectItem value="Reopened">Reopened</SelectItem>
+                           </SelectContent>
+                         </Select>
                       </td>
                       <td className="px-6 py-4 text-muted-foreground font-mono text-xs">
                         {format(new Date(issue.createdAt), 'yyyy-MM-dd')}
@@ -173,7 +298,7 @@ export default function AuditDashboard() {
                       <td className="px-6 py-4 text-right">
                         <Link href={`/issue/${issue.id}`}>
                           <Button variant="outline" size="sm" className="rounded-none border-black opacity-0 group-hover:opacity-100 transition-opacity">
-                            OPEN
+                            DETAILS
                           </Button>
                         </Link>
                       </td>
@@ -185,6 +310,76 @@ export default function AuditDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Status Change Modal */}
+      <Dialog open={isStatusModalOpen} onOpenChange={setIsStatusModalOpen}>
+        <DialogContent className="rounded-none border-2 border-black max-w-md">
+          <DialogHeader>
+            <DialogTitle className="uppercase font-black">Update Status</DialogTitle>
+            <DialogDescription className="font-mono text-xs uppercase">
+              Changing status to <span className="font-bold text-black">{pendingStatusUpdate?.newStatus}</span>
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label className="uppercase text-xs font-bold">Remediation Proof (Optional)</Label>
+              <div 
+                className="border-2 border-dashed border-black/20 hover:border-black p-4 text-center cursor-pointer transition-colors bg-muted/10"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {remediationProof ? (
+                  <div className="relative">
+                    <img src={remediationProof} alt="Proof" className="max-h-32 mx-auto object-contain" />
+                    <Button 
+                      size="icon" 
+                      variant="destructive" 
+                      className="absolute -top-2 -right-2 h-6 w-6 rounded-full"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRemediationProof(null);
+                      }}
+                    >
+                      <X className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <Upload className="w-6 h-6" />
+                    <span className="text-xs font-mono uppercase">Upload Screenshot</span>
+                  </div>
+                )}
+                <input 
+                  type="file" 
+                  ref={fileInputRef} 
+                  className="hidden" 
+                  accept="image/*"
+                  onChange={handleProofUpload}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="uppercase text-xs font-bold">Status Note (Optional)</Label>
+              <Textarea 
+                placeholder="Add context about this status change..." 
+                className="rounded-none border-black min-h-[80px]"
+                value={statusNote}
+                onChange={(e) => setStatusNote(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsStatusModalOpen(false)} className="rounded-none border-black flex-1">
+              CANCEL
+            </Button>
+            <Button onClick={handleStatusConfirm} className="rounded-none bg-black text-white hover:bg-black/80 flex-1">
+              CONFIRM UPDATE
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

@@ -30,8 +30,9 @@ export const generateReport = (issues: Issue[]) => {
     startY: 45,
     head: [['Status', 'Count']],
     body: summaryData,
-    theme: 'grid',
-    headStyles: { fillColor: [41, 128, 185] },
+    theme: 'plain', // Brutalist / Plain style for B&W theme
+    headStyles: { fillColor: [0, 0, 0], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'left' },
+    styles: { lineColor: [0, 0, 0], lineWidth: 0.1, font: 'helvetica' },
   });
 
   // Detailed Issues
@@ -60,7 +61,9 @@ export const generateReport = (issues: Issue[]) => {
     yPos += 5;
 
     // Description
+    doc.setFont('helvetica', 'bold');
     doc.text('Description:', 14, yPos);
+    doc.setFont('helvetica', 'normal');
     yPos += 5;
     const splitDescription = doc.splitTextToSize(issue.description, 180);
     doc.text(splitDescription, 14, yPos);
@@ -69,15 +72,49 @@ export const generateReport = (issues: Issue[]) => {
     // Comments
     if (issue.comments) {
       if (yPos > 260) { doc.addPage(); yPos = 20; }
+      doc.setFont('helvetica', 'bold');
       doc.text('Comments:', 14, yPos);
+      doc.setFont('helvetica', 'normal');
       yPos += 5;
       const splitComments = doc.splitTextToSize(issue.comments, 180);
       doc.text(splitComments, 14, yPos);
       yPos += (splitComments.length * 5) + 5;
     }
+    
+    // Status History & Notes
+    const historyWithNotes = issue.history.filter(h => h.note || h.remediationProof);
+    if (historyWithNotes.length > 0) {
+      if (yPos > 260) { doc.addPage(); yPos = 20; }
+      doc.setFont('helvetica', 'bold');
+      doc.text('Status Updates & Remediation:', 14, yPos);
+      doc.setFont('helvetica', 'normal');
+      yPos += 5;
+      
+      historyWithNotes.forEach(update => {
+         const dateStr = format(new Date(update.changedAt), 'yyyy-MM-dd HH:mm');
+         const noteText = `[${dateStr}] Changed to ${update.newStatus}: ${update.note || 'No note'}`;
+         const splitNote = doc.splitTextToSize(noteText, 180);
+         doc.text(splitNote, 14, yPos);
+         yPos += (splitNote.length * 5) + 5;
+         
+         if (update.remediationProof) {
+            if (yPos > 200) { doc.addPage(); yPos = 20; }
+            try {
+              doc.addImage(update.remediationProof, 'JPEG', 14, yPos, 80, 50);
+              yPos += 55;
+            } catch (e) {
+              console.error('Error adding remediation proof', e);
+            }
+         }
+      });
+    }
 
-    // Images
+    // Images (Original Proofs)
     if (issue.proofs && issue.proofs.length > 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.text('Original Proof of Concept:', 14, yPos);
+      yPos += 7;
+      
       issue.proofs.forEach((proof) => {
         if (yPos > 200) { doc.addPage(); yPos = 20; }
         try {
@@ -95,7 +132,8 @@ export const generateReport = (issues: Issue[]) => {
     yPos += 10;
     
     // Separator
-    doc.setDrawColor(200, 200, 200);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.5);
     doc.line(14, yPos, 196, yPos);
     yPos += 10;
   });

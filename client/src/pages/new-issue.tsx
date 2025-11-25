@@ -1,8 +1,8 @@
 import Layout from "@/components/layout";
+import { useIssueStore, Status } from "@/lib/store";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useIssueStore, Status } from "@/lib/store";
 import { useLocation, useRoute } from "wouter";
 import { generateReport } from "@/lib/pdf-generator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -63,10 +63,10 @@ export default function NewIssue() {
       description: "Issue saved to audit log.",
     });
 
-    // Generate report for this audit
+    // Removed auto-generation here as requested, user now generates manually via checkbox selection
+    // generateReport(currentIssues); 
+    
     setTimeout(() => {
-       const currentIssues = getAuditIssues(audit.id);
-       generateReport(currentIssues);
        setLocation(`/audit/${audit.id}`);
     }, 500);
   };
@@ -210,7 +210,7 @@ export default function NewIssue() {
               <div className="flex justify-end pt-4">
                 <Button type="submit" size="lg" className="w-full md:w-auto rounded-none bg-black text-white hover:bg-black/80">
                   <Save className="w-4 h-4 mr-2" />
-                  SAVE & GENERATE REPORT
+                  SAVE ISSUE
                 </Button>
               </div>
             </form>

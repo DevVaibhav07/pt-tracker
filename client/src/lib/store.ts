@@ -7,6 +7,8 @@ export interface StatusHistory {
   oldStatus: Status | null;
   newStatus: Status;
   changedAt: string;
+  note?: string;
+  remediationProof?: string; // Base64 or URL
 }
 
 export interface Project {
@@ -55,7 +57,7 @@ interface IssueStore {
 
   // Issue Actions
   addIssue: (issue: Omit<Issue, 'id' | 'createdAt' | 'updatedAt' | 'history'>) => void;
-  updateIssue: (id: string, updates: Partial<Omit<Issue, 'id' | 'createdAt' | 'history'>>) => void;
+  updateIssue: (id: string, updates: Partial<Omit<Issue, 'id' | 'createdAt' | 'history'>>, statusUpdateMeta?: { note?: string, remediationProof?: string }) => void;
   deleteIssue: (id: string) => void;
 
   // Getters
@@ -124,7 +126,7 @@ export const useIssueStore = create<IssueStore>()(
         set((state) => ({ issues: [issue, ...state.issues] }));
       },
 
-      updateIssue: (id, updates) => {
+      updateIssue: (id, updates, statusUpdateMeta) => {
         const now = new Date().toISOString();
         set((state) => ({
           issues: state.issues.map((issue) => {
@@ -139,6 +141,8 @@ export const useIssueStore = create<IssueStore>()(
                   oldStatus: issue.status,
                   newStatus: updates.status,
                   changedAt: now,
+                  note: statusUpdateMeta?.note,
+                  remediationProof: statusUpdateMeta?.remediationProof
                 },
               ];
             }
@@ -157,7 +161,7 @@ export const useIssueStore = create<IssueStore>()(
       getAuditIssues: (auditId) => get().issues.filter((i) => i.auditId === auditId),
     }),
     {
-      name: 'pentest-storage-v2', // Version bumped to reset/migrate if needed, but here we just start fresh or mix
+      name: 'pentest-storage-v2', 
     }
   )
 );

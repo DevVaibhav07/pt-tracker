@@ -74,14 +74,10 @@ export default function IssueDetail() {
 
     toast({
       title: "Issue Updated",
-      description: "Changes saved and report regenerated.",
+      description: "Changes saved.",
     });
     
-    setTimeout(() => {
-      const currentIssues = useIssueStore.getState().issues;
-      generateReport(currentIssues);
-      setIsEditing(false);
-    }, 500);
+    setIsEditing(false);
   };
 
   const onDelete = () => {
@@ -97,24 +93,24 @@ export default function IssueDetail() {
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start gap-4">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
+            <Button variant="outline" size="icon" className="rounded-none border-black" onClick={() => setLocation(`/audit/${issue.auditId}`)}>
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div>
               <div className="flex items-center gap-3 mb-1">
                 <h2 className="text-3xl font-mono font-bold tracking-tight text-primary">{issue.displayId}</h2>
-                <StatusBadge status={issue.status} className="text-sm" />
+                <StatusBadge status={issue.status} />
               </div>
               <p className="text-lg text-foreground/80">{issue.category}</p>
             </div>
           </div>
           <div className="flex gap-2">
              {!isEditing && (
-               <Button variant="outline" onClick={() => setIsEditing(true)}>
+               <Button variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(true)}>
                  Edit Issue
                </Button>
              )}
-             <Button variant="destructive" size="icon" onClick={onDelete}>
+             <Button variant="destructive" size="icon" className="rounded-none" onClick={onDelete}>
                <Trash2 className="w-4 h-4" />
              </Button>
           </div>
@@ -124,14 +120,14 @@ export default function IssueDetail() {
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-8">
             {/* Details Card */}
-            <Card>
+            <Card className="rounded-none border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <CardHeader>
-                <CardTitle>Details</CardTitle>
+                <CardTitle className="uppercase font-bold font-mono">Details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Description</h4>
-                  <div className="p-4 bg-muted/30 rounded-md font-mono text-sm whitespace-pre-wrap leading-relaxed">
+                  <h4 className="text-sm font-bold uppercase mb-2">Description</h4>
+                  <div className="p-4 bg-muted/30 border border-border font-mono text-sm whitespace-pre-wrap leading-relaxed">
                     {issue.description}
                   </div>
                 </div>
@@ -144,14 +140,14 @@ export default function IssueDetail() {
                         name="status"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Update Status</FormLabel>
+                            <FormLabel className="uppercase font-bold text-xs">Update Status</FormLabel>
                             <Select onValueChange={field.onChange} defaultValue={field.value}>
                               <FormControl>
-                                <SelectTrigger>
+                                <SelectTrigger className="rounded-none border-black">
                                   <SelectValue placeholder="Select status" />
                                 </SelectTrigger>
                               </FormControl>
-                              <SelectContent>
+                              <SelectContent className="rounded-none border-black">
                                 <SelectItem value="Not Resolved">Not Resolved</SelectItem>
                                 <SelectItem value="In Progress">In Progress</SelectItem>
                                 <SelectItem value="Solved">Solved</SelectItem>
@@ -169,10 +165,10 @@ export default function IssueDetail() {
                         name="comments"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Comments / Notes</FormLabel>
+                            <FormLabel className="uppercase font-bold text-xs">Comments / Notes</FormLabel>
                             <FormControl>
                               <Textarea 
-                                className="min-h-[100px]" 
+                                className="min-h-[100px] rounded-none border-black" 
                                 {...field} 
                               />
                             </FormControl>
@@ -186,7 +182,7 @@ export default function IssueDetail() {
                         name="proofs"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Proofs</FormLabel>
+                            <FormLabel className="uppercase font-bold text-xs">Proofs</FormLabel>
                             <FormControl>
                               <ScreenshotUpload 
                                 value={field.value || []} 
@@ -199,8 +195,8 @@ export default function IssueDetail() {
                       />
 
                       <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" onClick={() => setIsEditing(false)}>Cancel</Button>
-                        <Button type="submit">
+                        <Button type="button" variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(false)}>Cancel</Button>
+                        <Button type="submit" className="rounded-none bg-black text-white hover:bg-black/80">
                           <Save className="w-4 h-4 mr-2" />
                           Save Changes
                         </Button>
@@ -211,8 +207,8 @@ export default function IssueDetail() {
                   <>
                     {issue.comments && (
                       <div>
-                        <h4 className="text-sm font-medium text-muted-foreground mb-2">Comments</h4>
-                        <div className="p-4 bg-yellow-500/5 border border-yellow-500/20 rounded-md text-sm whitespace-pre-wrap">
+                        <h4 className="text-sm font-bold uppercase mb-2">Comments</h4>
+                        <div className="p-4 bg-gray-100 border border-gray-200 text-sm whitespace-pre-wrap font-mono">
                           {issue.comments}
                         </div>
                       </div>
@@ -220,10 +216,10 @@ export default function IssueDetail() {
 
                     {issue.proofs && issue.proofs.length > 0 && (
                       <div>
-                        <h4 className="text-sm font-medium text-muted-foreground mb-3">Proof of Concept</h4>
+                        <h4 className="text-sm font-bold uppercase mb-3">Proof of Concept</h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           {issue.proofs.map((proof, i) => (
-                            <div key={i} className="rounded-lg overflow-hidden border border-border">
+                            <div key={i} className="overflow-hidden border border-black">
                               <img src={proof} alt={`Proof ${i+1}`} className="w-full h-auto" />
                             </div>
                           ))}
@@ -238,42 +234,54 @@ export default function IssueDetail() {
 
           {/* Sidebar: Metadata & History */}
           <div className="space-y-6">
-            <Card>
+            <Card className="rounded-none border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <CardHeader>
-                <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">Metadata</CardTitle>
+                <CardTitle className="text-xs font-bold uppercase tracking-wider">Metadata</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground flex items-center gap-2">
+                <div className="flex items-center justify-between text-sm font-mono">
+                  <span className="text-muted-foreground flex items-center gap-2 uppercase">
                     <Calendar className="w-4 h-4" /> Created
                   </span>
-                  <span className="font-mono">{format(new Date(issue.createdAt), 'MMM dd, yyyy')}</span>
+                  <span>{format(new Date(issue.createdAt), 'MMM dd, yyyy')}</span>
                 </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground flex items-center gap-2">
+                <div className="flex items-center justify-between text-sm font-mono">
+                  <span className="text-muted-foreground flex items-center gap-2 uppercase">
                     <Clock className="w-4 h-4" /> Updated
                   </span>
-                  <span className="font-mono">{format(new Date(issue.updatedAt), 'MMM dd, HH:mm')}</span>
+                  <span>{format(new Date(issue.updatedAt), 'MMM dd, HH:mm')}</span>
                 </div>
-                <Separator />
+                <Separator className="bg-black/10" />
                 <div className="pt-2">
-                  <h4 className="text-sm font-medium mb-3">Status History</h4>
-                  <div className="space-y-4 relative pl-4 border-l border-border">
+                  <h4 className="text-xs font-bold uppercase mb-3">Status History</h4>
+                  <div className="space-y-6 relative pl-4 border-l border-black/20 ml-1">
                     {issue.history.slice().reverse().map((event, i) => (
                       <div key={i} className="relative">
-                        <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary border border-background" />
-                        <p className="text-xs text-muted-foreground mb-0.5">
+                        <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-black border border-white" />
+                        <p className="text-[10px] text-muted-foreground mb-0.5 font-mono uppercase">
                           {format(new Date(event.changedAt), 'MMM dd, HH:mm')}
                         </p>
-                        <div className="text-sm">
+                        <div className="text-sm font-mono">
                           {event.oldStatus ? (
                             <>
-                              <span className="line-through opacity-50">{event.oldStatus}</span>
-                              <span className="mx-1">→</span>
+                              <span className="line-through opacity-50 text-xs">{event.oldStatus}</span>
+                              <div className="font-bold mt-0.5">{event.newStatus}</div>
                             </>
-                          ) : <span className="text-muted-foreground">Created as </span>}
-                          <span className="font-medium text-primary">{event.newStatus}</span>
+                          ) : <span className="text-muted-foreground text-xs uppercase">Created as {event.newStatus}</span>}
                         </div>
+                        
+                        {event.note && (
+                          <div className="mt-2 p-2 bg-gray-100 text-xs italic border border-gray-200">
+                            "{event.note}"
+                          </div>
+                        )}
+                        
+                        {event.remediationProof && (
+                          <div className="mt-2">
+                            <p className="text-[10px] uppercase font-bold mb-1">Remediation Proof:</p>
+                            <img src={event.remediationProof} alt="Remediation" className="w-full border border-black/20" />
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
