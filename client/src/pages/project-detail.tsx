@@ -1,8 +1,7 @@
 import Layout from "@/components/layout";
-import { useIssueStore } from "@/lib/store";
 import { Link, useRoute } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Plus, ArrowRight, Calendar, ShieldCheck, ArrowLeft, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { useState } from "react";
@@ -10,30 +9,78 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import * as api from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function ProjectDetail() {
   const [, params] = useRoute("/project/:id");
-  const { getProject, getProjectAudits, addAudit, deleteAudit, getAuditIssues } = useIssueStore();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [isNewOpen, setIsNewOpen] = useState(false);
-  
+
   const projectId = params?.id;
-  const project = projectId ? getProject(projectId) : undefined;
-  const audits = projectId ? getProjectAudits(projectId) : [];
+  
+  const { data: project } = useQuery({
+    queryKey: ["projects", projectId],
+    queryFn: () => api.getProject(projectId!),
+    enabled: !!projectId,
+  });
+
+  const { data: audits = [] } = useQuery({
+    queryKey: ["projects", projectId, "audits"],
+    queryFn: () => api.getProjectAudits(projectId!),
+    enabled: !!projectId,
+  });
+
+  const { data: allIssues = [] } = useQuery({
+    queryKey: ["issues"],
+    queryFn: api.getIssues,
+  });
 
   const [newAudit, setNewAudit] = useState({ name: "", status: "Planning", startDate: format(new Date(), 'yyyy-MM-dd') });
 
-  if (!project) return <Layout><div>Project not found</div></Layout>;
+  const createMutation = useMutation({
+    mutationFn: api.createAudit,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects", projectId, "audits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      toast({ title: "Audit Created" });
+      setIsNewOpen(false);
+      setNewAudit({ name: "", status: "Planning", startDate: format(new Date(), 'yyyy-MM-dd') });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create audit.", variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: api.deleteAudit,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects", projectId, "audits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+      toast({ title: "Audit Deleted" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete audit.", variant: "destructive" });
+    },
+  });
+
+  if (!project) return <Layout><div>Loading...</div></Layout>;
 
   const handleAdd = () => {
-    if (!newAudit.name) return;
-    addAudit({
-      projectId: project.id,
+    if (!newAudit.name || !projectId) return;
+    createMutation.mutate({
+      projectId,
       name: newAudit.name,
       status: newAudit.status as any,
       startDate: newAudit.startDate
     });
-    setNewAudit({ name: "", status: "Planning", startDate: format(new Date(), 'yyyy-MM-dd') });
-    setIsNewOpen(false);
+  };
+
+  const getAuditIssueCount = (auditId: string) => {
+    return allIssues.filter(i => i.auditId === auditId).length;
   };
 
   return (
@@ -104,7 +151,9 @@ export default function ProjectDetail() {
                 </div>
               </div>
               <DialogFooter>
-                <Button onClick={handleAdd} className="rounded-none w-full">CREATE AUDIT</Button>
+                <Button onClick={handleAdd} className="rounded-none w-full" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "CREATING..." : "CREATE AUDIT"}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -118,7 +167,7 @@ export default function ProjectDetail() {
           )}
 
           {audits.map((audit) => {
-            const issueCount = getAuditIssues(audit.id).length;
+            const issueCount = getAuditIssueCount(audit.id);
             return (
               <Card key={audit.id} className="rounded-none border border-border hover:border-black transition-all group">
                 <div className="flex flex-col md:flex-row md:items-center">
@@ -153,8 +202,9 @@ export default function ProjectDetail() {
                       size="sm" 
                       className="w-full rounded-none border-border hover:bg-red-50 hover:text-red-600 hover:border-red-200"
                       onClick={() => {
-                        if(confirm('Delete this audit and all its issues?')) deleteAudit(audit.id);
+                        if(confirm('Delete this audit and all its issues?')) deleteMutation.mutate(audit.id);
                       }}
+                      disabled={deleteMutation.isPending}
                     >
                       <Trash2 className="w-3 h-3 mr-2" /> DELETE
                     </Button>

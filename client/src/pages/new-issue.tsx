@@ -1,10 +1,8 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status, Severity } from "@/lib/store";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation, useRoute } from "wouter";
-import { generateReport } from "@/lib/pdf-generator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { ScreenshotUpload } from "@/components/screenshot-upload";
 import { ArrowLeft, Save } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import * as api from "@/lib/api";
 
 const formSchema = z.object({
   displayId: z.string().min(1, "ID is required"),
@@ -27,12 +27,38 @@ const formSchema = z.object({
 export default function NewIssue() {
   const [, params] = useRoute("/audit/:auditId/new");
   const auditId = params?.auditId;
+  const queryClient = useQueryClient();
   
-  const { addIssue, getAudit, getAuditIssues } = useIssueStore();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const audit = auditId ? getAudit(auditId) : undefined;
+  const { data: audit } = useQuery({
+    queryKey: ["audits", auditId],
+    queryFn: () => api.getAudit(auditId!),
+    enabled: !!auditId,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: api.createIssue,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["audits", auditId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+      toast({
+        title: "Issue Recorded",
+        description: "Issue saved to audit log.",
+      });
+      setTimeout(() => {
+        setLocation(`/audit/${auditId}`);
+      }, 500);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to create issue.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -47,35 +73,33 @@ export default function NewIssue() {
     },
   });
 
-  if (!audit) return <Layout><div>Audit context missing</div></Layout>;
+  if (!audit) return <Layout><div>Loading audit...</div></Layout>;
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
-    addIssue({
-      auditId: audit.id,
+    if (!auditId) return;
+    
+    createMutation.mutate({
+      auditId,
       displayId: values.displayId,
       category: values.category,
-      severity: values.severity as Severity,
+      severity: values.severity,
       description: values.description,
-      status: values.status as Status,
+      status: values.status,
       comments: values.comments || "",
       proofs: values.proofs || [],
+      history: [{
+        oldStatus: null,
+        newStatus: values.status,
+        changedAt: new Date().toISOString(),
+      }],
     });
-
-    toast({
-      title: "Issue Recorded",
-      description: "Issue saved to audit log.",
-    });
-
-    setTimeout(() => {
-       setLocation(`/audit/${audit.id}`);
-    }, 500);
   };
 
   return (
     <Layout>
       <div className="max-w-3xl mx-auto space-y-8">
         <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" className="rounded-none border-black" onClick={() => setLocation(`/audit/${audit.id}`)}>
+          <Button variant="outline" size="icon" className="rounded-none border-black" onClick={() => setLocation(`/audit/${auditId}`)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
@@ -95,7 +119,7 @@ export default function NewIssue() {
                     <FormItem>
                       <FormLabel className="uppercase font-bold text-xs">Issue ID</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. VULN-001" className="font-mono rounded-none border-black" {...field} />
+                        <Input placeholder="e.g. VULN-001" className="font-mono rounded-none border-black" {...field} data-testid="input-issue-id" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -110,7 +134,7 @@ export default function NewIssue() {
                       <FormLabel className="uppercase font-bold text-xs">Severity</FormLabel>
                       <FormControl>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <SelectTrigger className="rounded-none border-black">
+                          <SelectTrigger className="rounded-none border-black" data-testid="select-severity">
                             <SelectValue placeholder="SELECT SEVERITY" />
                           </SelectTrigger>
                           <SelectContent className="rounded-none border-black">
@@ -135,7 +159,7 @@ export default function NewIssue() {
                       <FormLabel className="uppercase font-bold text-xs">Category</FormLabel>
                       <FormControl>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <SelectTrigger className="rounded-none border-black">
+                          <SelectTrigger className="rounded-none border-black" data-testid="select-category">
                             <SelectValue placeholder="SELECT CATEGORY" />
                           </SelectTrigger>
                           <SelectContent className="rounded-none border-black">
@@ -162,7 +186,7 @@ export default function NewIssue() {
                     <FormLabel className="uppercase font-bold text-xs">Initial Status</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
-                        <SelectTrigger className="rounded-none border-black">
+                        <SelectTrigger className="rounded-none border-black" data-testid="select-status">
                           <SelectValue placeholder="Select status" />
                         </SelectTrigger>
                       </FormControl>
@@ -189,7 +213,8 @@ export default function NewIssue() {
                       <Textarea 
                         placeholder="Detailed description..." 
                         className="min-h-[150px] font-mono text-sm rounded-none border-black" 
-                        {...field} 
+                        {...field}
+                        data-testid="textarea-description"
                       />
                     </FormControl>
                     <FormMessage />
@@ -207,7 +232,8 @@ export default function NewIssue() {
                       <Textarea 
                         placeholder="Additional context..." 
                         className="min-h-[100px] rounded-none border-black" 
-                        {...field} 
+                        {...field}
+                        data-testid="textarea-comments"
                       />
                     </FormControl>
                     <FormMessage />
@@ -233,9 +259,9 @@ export default function NewIssue() {
               />
 
               <div className="flex justify-end pt-4">
-                <Button type="submit" size="lg" className="w-full md:w-auto rounded-none bg-black text-white hover:bg-black/80">
+                <Button type="submit" size="lg" className="w-full md:w-auto rounded-none bg-black text-white hover:bg-black/80" disabled={createMutation.isPending} data-testid="button-save-issue">
                   <Save className="w-4 h-4 mr-2" />
-                  SAVE ISSUE
+                  {createMutation.isPending ? "SAVING..." : "SAVE ISSUE"}
                 </Button>
               </div>
             </form>

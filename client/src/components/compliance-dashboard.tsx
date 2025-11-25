@@ -1,12 +1,14 @@
-import { useIssueStore, Issue } from "@/lib/store";
 import { useMemo } from "react";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import { useQuery } from "@tanstack/react-query";
+import * as api from "@/lib/api";
+import { PieChart, Pie, Cell, ResponsiveContainer } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
 export function ComplianceDashboard() {
-  const { getAllIssues } = useIssueStore();
-  const issues = getAllIssues();
+  const { data: issues = [] } = useQuery({
+    queryKey: ["issues"],
+    queryFn: api.getIssues,
+  });
 
   const metrics = useMemo(() => {
     const total = issues.length;
@@ -18,7 +20,6 @@ export function ComplianceDashboard() {
     
     const open = issues.filter(i => ['Not Resolved', 'In Progress', 'Reopened'].includes(i.status)).length;
     
-    // Severity breakdown for OPEN issues
     const openIssues = issues.filter(i => ['Not Resolved', 'In Progress', 'Reopened'].includes(i.status));
     const high = openIssues.filter(i => i.severity === 'Critical' || i.severity === 'High').length;
     const medium = openIssues.filter(i => i.severity === 'Medium').length;
@@ -37,8 +38,8 @@ export function ComplianceDashboard() {
   if (!metrics) return null;
 
   const complianceData = [
-    { name: 'Compliant', value: metrics.complianceRate, color: '#000000' }, // Black
-    { name: 'Non-Compliant', value: 100 - metrics.complianceRate, color: '#e5e5e5' }, // Light Gray
+    { name: 'Compliant', value: metrics.complianceRate, color: '#000000' },
+    { name: 'Non-Compliant', value: 100 - metrics.complianceRate, color: '#e5e5e5' },
   ];
 
   const openData = [
@@ -48,13 +49,12 @@ export function ComplianceDashboard() {
 
   const severityData = [
     { name: 'High/Crit', value: metrics.severity.high, color: '#000000' },
-    { name: 'Medium', value: metrics.severity.medium, color: '#737373' }, // Neutral Gray
-    { name: 'Low/Info', value: metrics.severity.low, color: '#d4d4d4' }, // Light Gray
+    { name: 'Medium', value: metrics.severity.medium, color: '#737373' },
+    { name: 'Low/Info', value: metrics.severity.low, color: '#d4d4d4' },
   ];
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 animate-in fade-in slide-in-from-top-4 duration-700">
-      {/* Compliance Gauge */}
       <Card className="rounded-none border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
         <CardHeader className="pb-2">
           <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Compliance Score</CardTitle>
@@ -98,7 +98,6 @@ export function ComplianceDashboard() {
         </CardContent>
       </Card>
 
-      {/* Open Issues Gauge */}
       <Card className="rounded-none border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
         <CardHeader className="pb-2">
           <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Open Findings</CardTitle>
@@ -142,7 +141,6 @@ export function ComplianceDashboard() {
         </CardContent>
       </Card>
 
-      {/* Severity Breakdown */}
       <Card className="rounded-none border border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
         <CardHeader className="pb-2">
           <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Remaining Risk</CardTitle>

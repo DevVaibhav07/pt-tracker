@@ -1,5 +1,4 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status, Issue } from "@/lib/store";
 import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -15,10 +14,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import * as api from "@/lib/api";
+import type { Issue, StatusHistory } from "@shared/schema";
+
+type Status = "Not Resolved" | "In Progress" | "Solved" | "Business Risk Accepted" | "Reopened";
 
 export default function AuditDashboard() {
   const [, params] = useRoute("/audit/:id");
-  const { getAudit, getProject, getAuditIssues, updateIssue } = useIssueStore();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -34,11 +38,33 @@ export default function AuditDashboard() {
   const { toast } = useToast();
 
   const auditId = params?.id;
-  const audit = auditId ? getAudit(auditId) : undefined;
-  const project = audit ? getProject(audit.projectId) : undefined;
   
-  // Get issues only for this audit
-  const issues = auditId ? getAuditIssues(auditId) : [];
+  const { data: audit } = useQuery({
+    queryKey: ["audits", auditId],
+    queryFn: () => api.getAudit(auditId!),
+    enabled: !!auditId,
+  });
+
+  const { data: project } = useQuery({
+    queryKey: ["projects", audit?.projectId],
+    queryFn: () => api.getProject(audit!.projectId),
+    enabled: !!audit?.projectId,
+  });
+  
+  const { data: issues = [] } = useQuery({
+    queryKey: ["audits", auditId, "issues"],
+    queryFn: () => api.getAuditIssues(auditId!),
+    enabled: !!auditId,
+  });
+
+  const updateIssueMutation = useMutation({
+    mutationFn: ({ id, updates }: { id: string; updates: Partial<Omit<Issue, 'id' | 'createdAt'>> }) =>
+      api.updateIssue(id, updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["audits", auditId, "issues"] });
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+    },
+  });
 
   const filteredIssues = useMemo(() => {
     return issues.filter(issue => {
@@ -65,7 +91,7 @@ export default function AuditDashboard() {
 
   const categories = useMemo(() => Array.from(new Set(issues.map(i => i.category))), [issues]);
 
-  if (!audit) return <Layout><div>Audit not found</div></Layout>;
+  if (!audit) return <Layout><div>Loading audit...</div></Layout>;
 
   const toggleSelection = (issueId: string) => {
     setSelectedIssues(prev => 
@@ -115,14 +141,26 @@ export default function AuditDashboard() {
   const handleStatusConfirm = () => {
     if (!pendingStatusUpdate) return;
 
-    updateIssue(
-      pendingStatusUpdate.issueId, 
-      { status: pendingStatusUpdate.newStatus },
-      { 
-        note: statusNote, 
-        remediationProof: remediationProof || undefined 
-      }
-    );
+    const issue = issues.find(i => i.id === pendingStatusUpdate.issueId);
+    if (!issue) return;
+
+    const historyEntry: StatusHistory = {
+      oldStatus: issue.status,
+      newStatus: pendingStatusUpdate.newStatus,
+      changedAt: new Date().toISOString(),
+      note: statusNote || undefined,
+      remediationProof: remediationProof || undefined,
+    };
+
+    const newHistory = [...issue.history, historyEntry];
+
+    updateIssueMutation.mutate({
+      id: pendingStatusUpdate.issueId,
+      updates: {
+        status: pendingStatusUpdate.newStatus,
+        history: newHistory,
+      },
+    });
 
     toast({
       title: "Status Updated",
@@ -165,12 +203,13 @@ export default function AuditDashboard() {
                 onClick={handleGenerateSelectedReport} 
                 className="rounded-none border-black"
                 disabled={selectedIssues.length === 0}
+                data-testid="button-generate-report"
               >
                 <Download className="w-4 h-4 mr-2" />
                 Generate Report ({selectedIssues.length})
               </Button>
               <Link href={`/audit/${auditId}/new`}>
-                <Button className="bg-black text-white hover:bg-black/80 rounded-none">
+                <Button className="bg-black text-white hover:bg-black/80 rounded-none" data-testid="button-add-issue">
                   <Plus className="w-4 h-4 mr-2" />
                   Add Issue
                 </Button>
@@ -203,11 +242,12 @@ export default function AuditDashboard() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9 bg-background rounded-none border-border uppercase font-mono text-sm"
+              data-testid="input-search"
             />
           </div>
           <div className="flex gap-2 w-full md:w-auto">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px] bg-background rounded-none border-border font-mono uppercase text-xs">
+              <SelectTrigger className="w-[180px] bg-background rounded-none border-border font-mono uppercase text-xs" data-testid="select-status-filter">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent className="rounded-none">
@@ -221,7 +261,7 @@ export default function AuditDashboard() {
             </Select>
 
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-[180px] bg-background rounded-none border-border font-mono uppercase text-xs">
+              <SelectTrigger className="w-[180px] bg-background rounded-none border-border font-mono uppercase text-xs" data-testid="select-category-filter">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent className="rounded-none">
@@ -245,6 +285,7 @@ export default function AuditDashboard() {
                       checked={filteredIssues.length > 0 && selectedIssues.length === filteredIssues.length}
                       onCheckedChange={toggleAll}
                       className="rounded-none border-black data-[state=checked]:bg-black data-[state=checked]:text-white"
+                      data-testid="checkbox-select-all"
                     />
                   </th>
                   <th className="px-6 py-3 font-bold">ID</th>
@@ -264,23 +305,24 @@ export default function AuditDashboard() {
                   </tr>
                 ) : (
                   filteredIssues.map((issue) => (
-                    <tr key={issue.id} className="hover:bg-black/5 transition-colors group">
+                    <tr key={issue.id} className="hover:bg-black/5 transition-colors group" data-testid={`row-issue-${issue.id}`}>
                       <td className="px-4 py-4">
                         <Checkbox 
                           checked={selectedIssues.includes(issue.id)}
                           onCheckedChange={() => toggleSelection(issue.id)}
                           className="rounded-none border-black data-[state=checked]:bg-black data-[state=checked]:text-white"
+                          data-testid={`checkbox-issue-${issue.id}`}
                         />
                       </td>
-                      <td className="px-6 py-4 font-mono font-bold">{issue.displayId}</td>
-                      <td className="px-6 py-4 font-medium uppercase text-xs">{issue.category}</td>
-                      <td className="px-6 py-4 text-muted-foreground truncate max-w-xs font-mono text-xs">{issue.description}</td>
+                      <td className="px-6 py-4 font-mono font-bold" data-testid={`text-id-${issue.id}`}>{issue.displayId}</td>
+                      <td className="px-6 py-4 font-medium uppercase text-xs" data-testid={`text-category-${issue.id}`}>{issue.category}</td>
+                      <td className="px-6 py-4 text-muted-foreground truncate max-w-xs font-mono text-xs" data-testid={`text-description-${issue.id}`}>{issue.description}</td>
                       <td className="px-6 py-4">
                          <Select 
                            value={issue.status} 
                            onValueChange={(v) => initiateStatusChange(issue.id, v as Status)}
                          >
-                           <SelectTrigger className="h-8 w-[160px] text-xs font-bold uppercase border-black/20 bg-transparent rounded-none focus:ring-0 focus:ring-offset-0">
+                           <SelectTrigger className="h-8 w-[160px] text-xs font-bold uppercase border-black/20 bg-transparent rounded-none focus:ring-0 focus:ring-offset-0" data-testid={`select-status-${issue.id}`}>
                              <SelectValue />
                            </SelectTrigger>
                            <SelectContent className="rounded-none border-black">
@@ -292,12 +334,12 @@ export default function AuditDashboard() {
                            </SelectContent>
                          </Select>
                       </td>
-                      <td className="px-6 py-4 text-muted-foreground font-mono text-xs">
+                      <td className="px-6 py-4 text-muted-foreground font-mono text-xs" data-testid={`text-date-${issue.id}`}>
                         {format(new Date(issue.createdAt), 'yyyy-MM-dd')}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link href={`/issue/${issue.id}`}>
-                          <Button variant="outline" size="sm" className="rounded-none border-black opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Button variant="outline" size="sm" className="rounded-none border-black opacity-0 group-hover:opacity-100 transition-opacity" data-testid={`button-details-${issue.id}`}>
                             DETAILS
                           </Button>
                         </Link>
@@ -355,6 +397,7 @@ export default function AuditDashboard() {
                   className="hidden" 
                   accept="image/*"
                   onChange={handleProofUpload}
+                  data-testid="input-remediation-proof"
                 />
               </div>
             </div>
@@ -366,15 +409,16 @@ export default function AuditDashboard() {
                 className="rounded-none border-black min-h-[80px]"
                 value={statusNote}
                 onChange={(e) => setStatusNote(e.target.value)}
+                data-testid="textarea-status-note"
               />
             </div>
           </div>
 
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsStatusModalOpen(false)} className="rounded-none border-black flex-1">
+            <Button variant="outline" onClick={() => setIsStatusModalOpen(false)} className="rounded-none border-black flex-1" data-testid="button-cancel-status">
               CANCEL
             </Button>
-            <Button onClick={handleStatusConfirm} className="rounded-none bg-black text-white hover:bg-black/80 flex-1">
+            <Button onClick={handleStatusConfirm} className="rounded-none bg-black text-white hover:bg-black/80 flex-1" data-testid="button-confirm-status">
               CONFIRM UPDATE
             </Button>
           </DialogFooter>

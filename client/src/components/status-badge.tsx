@@ -1,14 +1,15 @@
 import { cn } from "@/lib/utils";
-import { Status } from "@/lib/store";
+
+type Status = "Not Resolved" | "In Progress" | "Solved" | "Business Risk Accepted" | "Reopened";
 
 interface StatusBadgeProps {
-  status: Status;
+  status: string;
   className?: string;
 }
 
 // Updated for Black & White / Monochrome Theme
 // Using borders and grayscale backgrounds to distinguish, or very specific high contrast
-const statusConfig: Record<Status, string> = {
+const statusConfig: Record<string, string> = {
   'Solved': 'bg-white text-black border-black', 
   'Business Risk Accepted': 'bg-gray-200 text-black border-gray-400',
   'Not Resolved': 'bg-black text-white border-black', 

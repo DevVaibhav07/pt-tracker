@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Issue } from './store';
+import type { Issue } from '@shared/schema';
 import { format } from 'date-fns';
 
 export const generateReport = (issues: Issue[]) => {

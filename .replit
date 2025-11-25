@@ -6,9 +6,10 @@ hidden = [".config", ".git", "generated-icon.png", "node_modules", "dist"]
 channel = "stable-24_05"
 
 [deployment]
-deploymentTarget = "static"
+deploymentTarget = "autoscale"
 build = ["npm", "run", "build"]
 publicDir = "dist/public"
+run = ["npm", "run", "start"]
 
 [[ports]]
 localPort = 5000
@@ -19,8 +20,16 @@ localPort = 5001
 externalPort = 3001
 
 [[ports]]
+localPort = 5002
+externalPort = 3003
+
+[[ports]]
 localPort = 35475
 externalPort = 3002
+
+[[ports]]
+localPort = 35991
+externalPort = 4200
 
 [[ports]]
 localPort = 44449
@@ -47,8 +56,9 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run dev:client"
+args = "npm run dev"
 waitForPort = 5000
 
 [agent]
-mockupState = "MOCKUP"
+mockupState = "FULLSTACK"
+integrations = ["javascript_database:1.0.0"]

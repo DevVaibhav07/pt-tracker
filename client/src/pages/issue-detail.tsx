@@ -1,5 +1,4 @@
 import Layout from "@/components/layout";
-import { useIssueStore, Status, Severity } from "@/lib/store";
 import { useRoute, useLocation } from "wouter";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -14,10 +13,13 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ScreenshotUpload } from "@/components/screenshot-upload";
-import { generateReport } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import * as api from "@/lib/api";
+
+type Severity = "Critical" | "High" | "Medium" | "Low" | "Info";
 
 const updateSchema = z.object({
   status: z.enum(['Solved', 'Business Risk Accepted', 'Not Resolved', 'In Progress', 'Reopened'] as [string, ...string[]]),
@@ -29,24 +31,65 @@ const updateSchema = z.object({
 export default function IssueDetail() {
   const [, params] = useRoute("/issue/:id");
   const [, setLocation] = useLocation();
-  const { getIssue, updateIssue, deleteIssue } = useIssueStore();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
 
   const issueId = params?.id;
-  const issue = issueId ? getIssue(issueId) : undefined;
+  
+  const { data: issue } = useQuery({
+    queryKey: ["issues", issueId],
+    queryFn: () => api.getIssue(issueId!),
+    enabled: !!issueId,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, updates }: { id: string; updates: any }) => api.updateIssue(id, updates),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["issues", issueId] });
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      toast({
+        title: "Issue Updated",
+        description: "Changes saved.",
+      });
+      setIsEditing(false);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update issue.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: api.deleteIssue,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["issues"] });
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      setLocation("/");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete issue.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const form = useForm<z.infer<typeof updateSchema>>({
     resolver: zodResolver(updateSchema),
     defaultValues: {
       status: issue?.status,
-      severity: issue?.severity || 'Medium', // Fallback for old data
+      severity: issue?.severity || 'Medium',
       comments: issue?.comments,
       proofs: issue?.proofs,
     },
   });
 
-  // Reset form when issue loads
   useEffect(() => {
     if (issue) {
       form.reset({
@@ -62,33 +105,27 @@ export default function IssueDetail() {
     return (
       <Layout>
         <div className="flex flex-col items-center justify-center h-[50vh] gap-4">
-          <h2 className="text-xl font-semibold">Issue not found</h2>
-          <Button onClick={() => setLocation("/")}>Return to Dashboard</Button>
+          <h2 className="text-xl font-semibold">Loading issue...</h2>
         </div>
       </Layout>
     );
   }
 
   const onSave = (values: z.infer<typeof updateSchema>) => {
-    updateIssue(issue.id, {
-      status: values.status as Status,
-      severity: values.severity as Severity,
-      comments: values.comments,
-      proofs: values.proofs,
+    updateMutation.mutate({
+      id: issue.id,
+      updates: {
+        status: values.status,
+        severity: values.severity,
+        comments: values.comments,
+        proofs: values.proofs,
+      },
     });
-
-    toast({
-      title: "Issue Updated",
-      description: "Changes saved.",
-    });
-    
-    setIsEditing(false);
   };
 
   const onDelete = () => {
     if (confirm("Are you sure you want to delete this issue?")) {
-      deleteIssue(issue.id);
-      setLocation("/");
+      deleteMutation.mutate(issue.id);
     }
   };
 
@@ -115,7 +152,7 @@ export default function IssueDetail() {
               <div className="flex items-center gap-3 mb-1">
                 <h2 className="text-3xl font-mono font-bold tracking-tight text-primary">{issue.displayId}</h2>
                 <StatusBadge status={issue.status} />
-                <span className={cn("text-[10px] font-bold uppercase px-2 py-0.5 border", getSeverityColor(issue.severity || 'Medium'))}>
+                <span className={cn("text-[10px] font-bold uppercase px-2 py-0.5 border", getSeverityColor((issue.severity || 'Medium') as Severity))}>
                   {issue.severity || 'Medium'}
                 </span>
               </div>
@@ -124,11 +161,11 @@ export default function IssueDetail() {
           </div>
           <div className="flex gap-2">
              {!isEditing && (
-               <Button variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(true)}>
+               <Button variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(true)} data-testid="button-edit-issue">
                  Edit Issue
                </Button>
              )}
-             <Button variant="destructive" size="icon" className="rounded-none" onClick={onDelete}>
+             <Button variant="destructive" size="icon" className="rounded-none" onClick={onDelete} disabled={deleteMutation.isPending} data-testid="button-delete-issue">
                <Trash2 className="w-4 h-4" />
              </Button>
           </div>
@@ -162,7 +199,7 @@ export default function IssueDetail() {
                               <FormLabel className="uppercase font-bold text-xs">Update Status</FormLabel>
                               <Select onValueChange={field.onChange} defaultValue={field.value}>
                                 <FormControl>
-                                  <SelectTrigger className="rounded-none border-black">
+                                  <SelectTrigger className="rounded-none border-black" data-testid="select-edit-status">
                                     <SelectValue placeholder="Select status" />
                                   </SelectTrigger>
                                 </FormControl>
@@ -187,7 +224,7 @@ export default function IssueDetail() {
                               <FormLabel className="uppercase font-bold text-xs">Update Severity</FormLabel>
                               <Select onValueChange={field.onChange} defaultValue={field.value}>
                                 <FormControl>
-                                  <SelectTrigger className="rounded-none border-black">
+                                  <SelectTrigger className="rounded-none border-black" data-testid="select-edit-severity">
                                     <SelectValue placeholder="Select Severity" />
                                   </SelectTrigger>
                                 </FormControl>
@@ -214,7 +251,8 @@ export default function IssueDetail() {
                             <FormControl>
                               <Textarea 
                                 className="min-h-[100px] rounded-none border-black" 
-                                {...field} 
+                                {...field}
+                                data-testid="textarea-edit-comments"
                               />
                             </FormControl>
                             <FormMessage />
@@ -240,10 +278,10 @@ export default function IssueDetail() {
                       />
 
                       <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(false)}>Cancel</Button>
-                        <Button type="submit" className="rounded-none bg-black text-white hover:bg-black/80">
+                        <Button type="button" variant="outline" className="rounded-none border-black" onClick={() => setIsEditing(false)} data-testid="button-cancel-edit">Cancel</Button>
+                        <Button type="submit" className="rounded-none bg-black text-white hover:bg-black/80" disabled={updateMutation.isPending} data-testid="button-save-edit">
                           <Save className="w-4 h-4 mr-2" />
-                          Save Changes
+                          {updateMutation.isPending ? "Saving..." : "Save Changes"}
                         </Button>
                       </div>
                     </form>

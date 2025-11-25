@@ -1,5 +1,4 @@
 import Layout from "@/components/layout";
-import { useIssueStore } from "@/lib/store";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
@@ -11,27 +10,73 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ComplianceDashboard } from "@/components/compliance-dashboard";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import * as api from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Projects() {
-  const { projects, addProject, deleteProject, getProjectAudits } = useIssueStore();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [newProject, setNewProject] = useState({ name: "", client: "", description: "" });
 
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects"],
+    queryFn: api.getProjects,
+  });
+
+  const { data: audits = [] } = useQuery({
+    queryKey: ["audits"],
+    queryFn: api.getAudits,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: api.createProject,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast({ title: "Project Created", description: "Project added successfully." });
+      setIsNewOpen(false);
+      setNewProject({ name: "", client: "", description: "" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create project.", variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: api.deleteProject,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      toast({ title: "Project Deleted" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete project.", variant: "destructive" });
+    },
+  });
+
   const handleAdd = () => {
     if (!newProject.name) return;
-    addProject({
+    createMutation.mutate({
       name: newProject.name,
       client: newProject.client,
-      description: newProject.description
+      description: newProject.description,
     });
-    setNewProject({ name: "", client: "", description: "" });
-    setIsNewOpen(false);
+  };
+
+  const handleDelete = (id: string) => {
+    if (confirm("Delete project and all its audits?")) {
+      deleteMutation.mutate(id);
+    }
+  };
+
+  const getProjectAudits = (projectId: string) => {
+    return audits.filter(a => a.projectId === projectId);
   };
 
   return (
     <Layout>
       <div className="space-y-8">
-        {/* Widgets Section */}
         <ComplianceDashboard />
 
         <div className="flex items-center justify-between border-b border-border pb-6">
@@ -80,7 +125,9 @@ export default function Projects() {
                 </div>
               </div>
               <DialogFooter>
-                <Button onClick={handleAdd} className="rounded-none w-full">CREATE PROJECT</Button>
+                <Button onClick={handleAdd} className="rounded-none w-full" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "CREATING..." : "CREATE PROJECT"}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -94,7 +141,7 @@ export default function Projects() {
           )}
           
           {projects.map((project) => {
-            const audits = getProjectAudits(project.id);
+            const projectAudits = getProjectAudits(project.id);
             return (
               <Card key={project.id} className="rounded-none border border-border hover:border-black transition-colors group relative">
                 <CardHeader>
@@ -107,8 +154,9 @@ export default function Projects() {
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        if(confirm('Delete project?')) deleteProject(project.id);
+                        handleDelete(project.id);
                       }}
+                      disabled={deleteMutation.isPending}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -124,7 +172,7 @@ export default function Projects() {
                   </p>
                   <div className="mt-6 pt-4 border-t border-border flex justify-between items-center">
                     <span className="text-xs font-bold font-mono">
-                      {audits.length} AUDIT{audits.length !== 1 ? 'S' : ''}
+                      {projectAudits.length} AUDIT{projectAudits.length !== 1 ? 'S' : ''}
                     </span>
                     <span className="text-xs text-muted-foreground font-mono">
                       {format(new Date(project.createdAt), 'MMM yyyy')}
