@@ -6,22 +6,26 @@ interface StatusBadgeProps {
   className?: string;
 }
 
+// Updated for Black & White / Monochrome Theme
+// Using borders and grayscale backgrounds to distinguish, or very specific high contrast
 const statusConfig: Record<Status, string> = {
-  'Solved': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-  'Business Risk Accepted': 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  'Not Resolved': 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-  'In Progress': 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-  'Reopened': 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+  'Solved': 'bg-white text-black border-black', 
+  'Business Risk Accepted': 'bg-gray-200 text-black border-gray-400',
+  'Not Resolved': 'bg-black text-white border-black', 
+  'In Progress': 'bg-white text-black border-dashed border-black',
+  'Reopened': 'bg-white text-black border-double border-black',
 };
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {
   return (
     <span className={cn(
-      "inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border tracking-wide font-mono uppercase shadow-sm backdrop-blur-sm",
+      "inline-flex items-center px-2.5 py-0.5 text-[10px] font-bold border uppercase tracking-wider",
       statusConfig[status],
       className
     )}>
-      <span className="w-1.5 h-1.5 rounded-full bg-current mr-2 animate-pulse" />
+      {/* Pulse dot removed for B&W static feel, or we can keep it black/white */}
+      {status === 'Not Resolved' && <span className="mr-2 w-1.5 h-1.5 bg-white rounded-full animate-pulse" />}
+      {status === 'Solved' && <span className="mr-2 w-1.5 h-1.5 bg-black rounded-full" />}
       {status}
     </span>
   );

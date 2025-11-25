@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useIssueStore, Status } from "@/lib/store";
-import { useLocation } from "wouter";
+import { useLocation, useRoute } from "wouter";
 import { generateReport } from "@/lib/pdf-generator";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -24,9 +24,14 @@ const formSchema = z.object({
 });
 
 export default function NewIssue() {
-  const { addIssue, issues } = useIssueStore();
+  const [, params] = useRoute("/audit/:auditId/new");
+  const auditId = params?.auditId;
+  
+  const { addIssue, getAudit, getAuditIssues } = useIssueStore();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+
+  const audit = auditId ? getAudit(auditId) : undefined;
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -40,8 +45,11 @@ export default function NewIssue() {
     },
   });
 
+  if (!audit) return <Layout><div>Audit context missing</div></Layout>;
+
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     addIssue({
+      auditId: audit.id,
       displayId: values.displayId,
       category: values.category,
       description: values.description,
@@ -50,24 +58,16 @@ export default function NewIssue() {
       proofs: values.proofs || [],
     });
 
-    // Generate PDF immediately as requested
-    // We need to fetch the latest issues including the one we just added.
-    // Since addIssue updates the store synchronously in this mock impl, we can grab it.
-    // However, best practice is to pass the new list.
-    // For simplicity, we'll trigger it with the new item added manually for the report generation or just wait a tick.
-    // Let's just generate report for all issues + this one.
-    
     toast({
-      title: "Issue Created",
-      description: "The issue has been saved and PDF report generated.",
+      title: "Issue Recorded",
+      description: "Issue saved to audit log.",
     });
 
-    // Small delay to allow store update to propagate if needed, or just redirect
+    // Generate report for this audit
     setTimeout(() => {
-       // Generate report with fresh data
-       const currentIssues = useIssueStore.getState().issues;
+       const currentIssues = getAuditIssues(audit.id);
        generateReport(currentIssues);
-       setLocation("/");
+       setLocation(`/audit/${audit.id}`);
     }, 500);
   };
 
@@ -75,16 +75,16 @@ export default function NewIssue() {
     <Layout>
       <div className="max-w-3xl mx-auto space-y-8">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
+          <Button variant="outline" size="icon" className="rounded-none border-black" onClick={() => setLocation(`/audit/${audit.id}`)}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">New Issue</h2>
-            <p className="text-muted-foreground">Log a new vulnerability finding.</p>
+            <h2 className="text-2xl font-black uppercase tracking-tighter">New Finding</h2>
+            <p className="text-muted-foreground font-mono text-xs">AUDIT: {audit.name}</p>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-lg p-6 shadow-sm">
+        <div className="bg-white border border-black p-8 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -93,9 +93,9 @@ export default function NewIssue() {
                   name="displayId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Issue ID</FormLabel>
+                      <FormLabel className="uppercase font-bold text-xs">Issue ID</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. VULN-001" className="font-mono" {...field} />
+                        <Input placeholder="e.g. VULN-001" className="font-mono rounded-none border-black" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -107,14 +107,14 @@ export default function NewIssue() {
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Category</FormLabel>
+                      <FormLabel className="uppercase font-bold text-xs">Category</FormLabel>
                       <FormControl>
                         <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select category" />
+                          <SelectTrigger className="rounded-none border-black">
+                            <SelectValue placeholder="SELECT CATEGORY" />
                           </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="XSS">Cross-Site Scripting (XSS)</SelectItem>
+                          <SelectContent className="rounded-none border-black">
+                            <SelectItem value="XSS">Cross-Site Scripting</SelectItem>
                             <SelectItem value="SQLi">SQL Injection</SelectItem>
                             <SelectItem value="Auth">Authentication Bypass</SelectItem>
                             <SelectItem value="Config">Misconfiguration</SelectItem>
@@ -122,7 +122,6 @@ export default function NewIssue() {
                             <SelectItem value="Other">Other</SelectItem>
                           </SelectContent>
                         </Select>
-                        {/* Fallback input if they want custom categories - for now select is fine or we can make it a combobox */}
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -135,14 +134,14 @@ export default function NewIssue() {
                 name="status"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Status</FormLabel>
+                    <FormLabel className="uppercase font-bold text-xs">Initial Status</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className="rounded-none border-black">
                           <SelectValue placeholder="Select status" />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent>
+                      <SelectContent className="rounded-none border-black">
                         <SelectItem value="Not Resolved">Not Resolved</SelectItem>
                         <SelectItem value="In Progress">In Progress</SelectItem>
                         <SelectItem value="Solved">Solved</SelectItem>
@@ -160,11 +159,11 @@ export default function NewIssue() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description</FormLabel>
+                    <FormLabel className="uppercase font-bold text-xs">Description</FormLabel>
                     <FormControl>
                       <Textarea 
-                        placeholder="Detailed description of the vulnerability..." 
-                        className="min-h-[150px] font-mono text-sm" 
+                        placeholder="Detailed description..." 
+                        className="min-h-[150px] font-mono text-sm rounded-none border-black" 
                         {...field} 
                       />
                     </FormControl>
@@ -178,11 +177,11 @@ export default function NewIssue() {
                 name="comments"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Comments / Reproduction Steps</FormLabel>
+                    <FormLabel className="uppercase font-bold text-xs">Comments / Reproduction</FormLabel>
                     <FormControl>
                       <Textarea 
-                        placeholder="Add any additional context..." 
-                        className="min-h-[100px]" 
+                        placeholder="Additional context..." 
+                        className="min-h-[100px] rounded-none border-black" 
                         {...field} 
                       />
                     </FormControl>
@@ -196,7 +195,7 @@ export default function NewIssue() {
                 name="proofs"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Proof of Concept (Screenshots)</FormLabel>
+                    <FormLabel className="uppercase font-bold text-xs">Evidence</FormLabel>
                     <FormControl>
                       <ScreenshotUpload 
                         value={field.value || []} 
@@ -209,9 +208,9 @@ export default function NewIssue() {
               />
 
               <div className="flex justify-end pt-4">
-                <Button type="submit" size="lg" className="w-full md:w-auto">
+                <Button type="submit" size="lg" className="w-full md:w-auto rounded-none bg-black text-white hover:bg-black/80">
                   <Save className="w-4 h-4 mr-2" />
-                  Save Issue & Generate Report
+                  SAVE & GENERATE REPORT
                 </Button>
               </div>
             </form>
